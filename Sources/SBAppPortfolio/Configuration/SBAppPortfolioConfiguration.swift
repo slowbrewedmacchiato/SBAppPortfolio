@@ -19,6 +19,10 @@ public struct SBAppPortfolioConfiguration: Sendable {
     /// App Store ID of the host app. Excluded from the displayed list.
     public let currentAppID: String
 
+    /// Bundle identifiers hidden by this host, normalized to lowercase and deduplicated.
+    /// A reference without a bundle identifier can only be matched after App Store lookup.
+    public let excludedBundleIdentifiers: Set<String>
+
     /// Developer page URL rendered as the "View All Our Apps" footer row.
     public let developerPageURL: URL
 
@@ -39,11 +43,30 @@ public struct SBAppPortfolioConfiguration: Sendable {
         lookupCountry: String = "us",
         urlSession: URLSession = .shared
     ) {
+        self.init(
+            studioApps: studioApps,
+            currentAppID: currentAppID,
+            developerPageURL: developerPageURL,
+            lookupCountry: lookupCountry,
+            urlSession: urlSession,
+            excludedBundleIdentifiers: []
+        )
+    }
+
+    public init(
+        studioApps: [SBAppReference],
+        currentAppID: String,
+        developerPageURL: URL,
+        lookupCountry: String = "us",
+        urlSession: URLSession = .shared,
+        excludedBundleIdentifiers: [String]
+    ) {
         self.studioApps = studioApps
         self.currentAppID = currentAppID
         self.developerPageURL = developerPageURL
         self.lookupCountry = lookupCountry
         self.urlSession = urlSession
+        self.excludedBundleIdentifiers = Set(excludedBundleIdentifiers.compactMap(Self.normalizedBundleIdentifier))
     }
 
     /// Configuration backed by the package's built-in Slow Brewed catalog and
@@ -54,18 +77,47 @@ public struct SBAppPortfolioConfiguration: Sendable {
         lookupCountry: String = "us",
         urlSession: URLSession = .shared
     ) -> SBAppPortfolioConfiguration {
+        slowBrewed(currentAppID: currentAppID, lookupCountry: lookupCountry, urlSession: urlSession,
+                   excludedBundleIdentifiers: [])
+    }
+
+    /// The built-in catalog with additional bundle identifier exclusions for this host.
+    public static func slowBrewed(
+        currentAppID: String,
+        lookupCountry: String = "us",
+        urlSession: URLSession = .shared,
+        excludedBundleIdentifiers: [String]
+    ) -> SBAppPortfolioConfiguration {
         SBAppPortfolioConfiguration(
             studioApps: SBStudioApps.slowBrewed,
             currentAppID: currentAppID,
             developerPageURL: SBStudioApps.developerPageURL,
             lookupCountry: lookupCountry,
-            urlSession: urlSession
+            urlSession: urlSession,
+            excludedBundleIdentifiers: excludedBundleIdentifiers
         )
     }
 
-    /// The catalog with the host app filtered out. Used by the lookup service
-    /// and exposed for previews/tests.
+    /// Catalog entries eligible for lookup, excluding the host and known bundle ID matches.
+    /// An entry with an unknown bundle ID remains eligible until metadata supplies one.
     public var visibleApps: [SBAppReference] {
-        studioApps.filter { $0.appID != currentAppID }
+        references(includingCurrentApp: false)
+    }
+
+    func references(includingCurrentApp: Bool) -> [SBAppReference] {
+        studioApps.filter { reference in
+            (includingCurrentApp || reference.appID != currentAppID) && !excludes(reference.bundleIdentifier)
+        }
+    }
+
+    func excludes(_ bundleIdentifier: String?) -> Bool {
+        guard !excludedBundleIdentifiers.isEmpty,
+              let identifier = bundleIdentifier.flatMap(Self.normalizedBundleIdentifier) else { return false }
+        return excludedBundleIdentifiers.contains(identifier)
+    }
+
+    private static func normalizedBundleIdentifier(_ bundleIdentifier: String) -> String? {
+        let identifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return identifier.isEmpty ? nil : identifier
     }
 }

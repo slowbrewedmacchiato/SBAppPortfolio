@@ -125,6 +125,38 @@ struct ServiceTests {
         #expect(!id.contains("1000000001"))
     }
 
+    @Test("Configured lookup skips known exclusions and filters bundle IDs returned by Apple")
+    func configuredBundleExclusions() async throws {
+        let batch = try fixture("lookup_batch")
+        let requestedIDs = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let session = makeSession { url in
+            requestedIDs.withLock {
+                $0 = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+            }
+            return (batch, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        defer { StubURLProtocol.handler = nil }
+
+        let config = SBAppPortfolioConfiguration(
+            studioApps: [
+                SBAppReference(appID: "1000000000", fallbackName: "Host", fallbackDescription: "d"),
+                SBAppReference(appID: "1000000001", fallbackName: "A", fallbackDescription: "d"),
+                SBAppReference(appID: "1000000002", fallbackName: "B", fallbackDescription: "d"),
+                SBAppReference(appID: "1000000003", fallbackName: "C", fallbackDescription: "d",
+                               bundleIdentifier: "com.example.appc")
+            ],
+            currentAppID: "1000000000",
+            developerPageURL: URL(string: "https://example.com")!,
+            urlSession: session,
+            excludedBundleIdentifiers: ["com.example.appa", "com.example.appc"]
+        )
+
+        let service = SBAppStoreLookupService(urlSession: session, cache: SBAppStoreLookupCache())
+        let apps = try await service.fetchApps(for: config)
+        #expect(requestedIDs.withLock { $0 } == "1000000001,1000000002")
+        #expect(apps.map(\.trackId) == [1000000002])
+    }
+
     @Test("HTTP 404 maps to httpError")
     func http404() async throws {
         let session = makeSession { url in

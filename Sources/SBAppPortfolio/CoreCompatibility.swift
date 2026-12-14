@@ -23,8 +23,8 @@ public extension SBAppPortfolioCore.SBAppStoreLookupService {
     /// Compatibility path for the original presentation configuration.
     ///
     /// The Core API intentionally has no self-exclusion policy. This wrapper
-    /// retains the original behavior by forwarding the already filtered IDs
-    /// and alphabetizing the result for the existing sheet.
+    /// forwards the already filtered IDs, applies bundle exclusions to returned
+    /// metadata, and alphabetizes the result for the existing sheet.
     func fetchApps(
         for configuration: SBAppPortfolioConfiguration
     ) async throws -> [SBAppPortfolioCore.SBAppStoreApp] {
@@ -33,6 +33,6 @@ public extension SBAppPortfolioCore.SBAppStoreLookupService {
             countryCode: configuration.lookupCountry,
             ordering: .displayName
         )
-        return try await fetchApps(for: request).apps
+        return try await fetchApps(for: request).apps.filter { !configuration.excludes($0.bundleId) }
     }
 }
