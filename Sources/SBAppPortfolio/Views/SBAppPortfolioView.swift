@@ -13,7 +13,8 @@ import UIKit
 /// to the developer's App Store page. It renders in neutral SwiftUI, so the
 /// host can apply its own theme through standard view modifiers.
 ///
-/// The default presentation preserves the original package UI. Advanced hosts
+/// The default product action opens the App Store product sheet within the
+/// host on iOS, with a product-link fallback. Advanced hosts
 /// can configure its chrome and row metadata, inject opening behavior, or
 /// import `SBAppPortfolioCore` and build a completely custom surface.
 @available(iOS 18.0, macOS 13.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
@@ -102,7 +103,7 @@ public struct SBAppPortfolioView: View {
                             item: item,
                             showsPrice: presentation.showsPrice,
                             showsGenre: presentation.showsGenre,
-                            onOpen: { open(item) }
+                            onOpen: onOpenApp.map { override in { override(item) } }
                         )
                     }
                 }
@@ -317,11 +318,4 @@ public struct SBAppPortfolioView: View {
         }
     }
 
-    private func open(_ item: SBAppPortfolioItem) {
-        if let onOpenApp {
-            onOpenApp(item)
-        } else if let url = item.appStoreURL {
-            openURL(url)
-        }
-    }
 }

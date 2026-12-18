@@ -156,6 +156,35 @@ SBAppPortfolioView(configuration: .slowBrewed(currentAppID: "your-app-id"))
 
 ## Custom UI with Core
 
+By default, tapping an app in `SBAppPortfolioView` or `SBAppPortfolioRowView`
+opens Apple's native App Store product sheet inside the host on iOS. The
+existing product URL is used on other platforms or if StoreKit cannot load the
+product. An explicit `onOpenApp` or `onOpen` callback still replaces the
+default behavior. The developer catalog link is unchanged.
+
+Custom iOS portfolio views that use the `SBAppPortfolio` product can reuse the
+same presenter without adopting the packaged row:
+
+```swift
+#if os(iOS)
+struct CustomGetButton: View {
+    let item: SBAppPortfolioItem
+    @Environment(\.openURL) private var openURL
+    @StateObject private var product = SBAppStoreProductPresentation()
+
+    var body: some View {
+        Button("Get") {
+            product.open(appID: item.id) {
+                if let url = item.appStoreURL { openURL(url) }
+            }
+        }
+        .disabled(product.isLoading)
+        .sbAppStoreProductPresentation(product)
+    }
+}
+#endif
+```
+
 Add only `SBAppPortfolioCore` when your app owns the catalog and presentation. Core accepts App Store IDs and returns raw metadata without deciding which apps are active, released, visible, or promoted:
 
 ```swift
