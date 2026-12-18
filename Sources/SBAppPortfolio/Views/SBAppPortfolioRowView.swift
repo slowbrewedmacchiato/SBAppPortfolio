@@ -110,12 +110,7 @@ public struct SBAppPortfolioRowView: View {
     @ViewBuilder
     private var actionPill: some View {
         #if os(iOS)
-        if storeProduct.isLoading {
-            ProgressView()
-                .accessibilityHidden(true)
-        } else {
-            SBAppPortfolioActionPill(title: actionTitle)
-        }
+        SBAppPortfolioActionPill(title: actionTitle, isLoading: storeProduct.isLoading)
         #else
         SBAppPortfolioActionPill(title: actionTitle)
         #endif
