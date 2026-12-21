@@ -32,7 +32,9 @@ public struct SBAppPortfolioActionPill: View {
         self.init(title: title, isLoading: false)
     }
 
-    init(title: String, isLoading: Bool) {
+    /// Creates a pill whose spinner can replace the title without changing its size.
+    /// The host owns the action and should disable repeat activation while loading.
+    public init(title: String, isLoading: Bool) {
         self.title = title
         self.isLoading = isLoading
     }
