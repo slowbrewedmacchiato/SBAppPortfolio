@@ -128,6 +128,28 @@ SBAppPortfolioConfiguration(
 )
 ```
 
+### Hide apps by bundle identifier
+
+Each host can provide its own `excludedBundleIdentifiers` without changing the shared catalog:
+
+```swift
+let configuration = SBAppPortfolioConfiguration(
+    studioApps: [
+        SBAppReference(
+            appID: "1234567890",
+            fallbackName: "Example App",
+            fallbackDescription: "Example description.",
+            bundleIdentifier: "com.example.app"
+        )
+    ],
+    currentAppID: "2345678901",
+    developerPageURL: URL(string: "https://example.com")!,
+    excludedBundleIdentifiers: ["com.example.app"]
+)
+```
+
+Known matches are omitted before App Store lookup. If a reference has only a numeric App Store ID, the sheet can match its bundle identifier once lookup returns it. For reliable exclusion on an offline first load, supply the known `bundleIdentifier` on that catalog reference. Unknown IDs are not guessed. Matching ignores case, surrounding whitespace, empty entries, and duplicates. These exclusions are independent of whether the sheet includes its current app. The built-in catalog factory also accepts `excludedBundleIdentifiers`.
+
 Configure only the presentation policy that your host owns:
 
 ```swift

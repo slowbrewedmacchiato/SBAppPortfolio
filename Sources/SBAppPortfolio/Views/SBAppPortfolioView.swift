@@ -31,7 +31,7 @@ public struct SBAppPortfolioView: View {
 
     private enum ViewState {
         case loading
-        case loaded([SBAppPortfolioItem])
+        case loaded(SBAppPortfolioCatalog)
 
         var isLoaded: Bool {
             if case .loaded = self { return true }
@@ -78,20 +78,20 @@ public struct SBAppPortfolioView: View {
                 }
             }
             .presentationDragIndicator(.visible)
-            .task { await loadApps() }
+            .task(id: request) { await loadApps() }
             .refreshable { await refreshApps() }
         }
     }
 
     @ViewBuilder
     private var showcaseSection: some View {
+        let items: [SBAppPortfolioItem]? = if case .loaded(let catalog) = viewState {
+            catalog.items(configuration: configuration, presentation: presentation)
+        } else {
+            nil
+        }
         Section {
-            switch viewState {
-            case .loading:
-                ForEach(0..<2, id: \.self) { _ in
-                    SBAppPortfolioRowLoadingView()
-                }
-            case .loaded(let items):
+            if let items {
                 if items.isEmpty {
                     emptyView
                 } else {
@@ -107,11 +107,15 @@ public struct SBAppPortfolioView: View {
                         )
                     }
                 }
+            } else {
+                ForEach(0..<2, id: \.self) { _ in
+                    SBAppPortfolioRowLoadingView()
+                }
             }
         } header: {
             Text(sectionTitle)
         } footer: {
-            if case .loaded(let items) = viewState, !items.isEmpty {
+            if let items, !items.isEmpty {
                 Text(sectionFooter)
             }
         }
@@ -228,12 +232,7 @@ public struct SBAppPortfolioView: View {
     }
 
     private var references: [SBAppReference] {
-        switch presentation.currentAppBehavior {
-        case .exclude:
-            configuration.visibleApps
-        case .include:
-            configuration.studioApps
-        }
+        configuration.references(includingCurrentApp: presentation.currentAppBehavior == .include)
     }
 
     private var request: SBAppLookupRequest {
@@ -274,19 +273,21 @@ public struct SBAppPortfolioView: View {
     private func loadApps() async {
         if !viewState.isLoaded { viewState = .loading }
         guard !references.isEmpty else {
-            viewState = .loaded([])
+            updateCatalog(with: [])
             refreshFailed = false
             return
         }
 
         do {
             let result = try await service.fetchApps(for: request)
-            viewState = .loaded(resolvedItems(using: result))
+            guard !Task.isCancelled else { return }
+            updateCatalog(with: result.apps)
             refreshFailed = result.source == .staleCache
         } catch SBAppPortfolioError.requestCancelled {
             // View-driven cancellation is expected when the sheet dismisses.
         } catch {
-            viewState = .loaded(resolvedItems(using: nil))
+            guard !Task.isCancelled else { return }
+            updateCatalog(with: [])
             refreshFailed = true
         }
     }
@@ -296,26 +297,13 @@ public struct SBAppPortfolioView: View {
         await loadApps()
     }
 
-    private func resolvedItems(using result: SBAppLookupResult?) -> [SBAppPortfolioItem] {
-        let appsByID = Dictionary(
-            uniqueKeysWithValues: (result?.apps ?? []).map { (String($0.trackId), $0) }
-        )
-        let items = references.map { reference in
-            SBAppPortfolioItem(
-                reference: reference,
-                storeApp: appsByID[reference.appID],
-                summaryPolicy: presentation.summaryPolicy
-            )
+    private func updateCatalog(with apps: [SBAppStoreApp]) {
+        var catalog: SBAppPortfolioCatalog = if case .loaded(let previous) = viewState {
+            previous
+        } else {
+            SBAppPortfolioCatalog()
         }
-
-        switch presentation.ordering {
-        case .catalog:
-            return items
-        case .alphabetical:
-            return items.sorted {
-                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-            }
-        }
+        catalog.record(apps)
+        viewState = .loaded(catalog)
     }
-
 }
